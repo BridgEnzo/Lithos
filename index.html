@@ -2,18 +2,18 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Guide des roches — identification, tests et formation</title>
-  <meta name="description" content="Guide de terrain des roches : fiches illustrées, tests d'identification, clé de détermination, formation, localisation et classification.">
-  <meta name="theme-color" content="#a8482a">
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lithos, le guide des roches</title>
+  <meta name="description" content="Guide de terrain des roches : échantillons 3D à manipuler, tests d'identification, clé de détermination, formation, localisation et classification.">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Roches">
+  <meta name="apple-mobile-web-app-title" content="Lithos">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
   <script>
@@ -30,24 +30,29 @@
 <body>
   <header class="header">
     <div class="header-in">
-      <a class="brand" href="#/">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 25 10.5 9l6 6.5L21 10l8 15z" fill="var(--accent)"/><path d="M10.5 9 13 14l-2.5 1.5L8 14z" fill="#fff" opacity=".5"/></svg>
-        Guide des roches
-      </a>
-      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">☰</button>
+      <a class="brand" href="#/" aria-label="Lithos, accueil">Lithos</a>
       <nav class="nav" id="nav" aria-label="Navigation principale">
-        <a href="#/catalogue" data-r="catalogue">Catalogue</a>
+        <a href="#/catalogue" data-r="catalogue">Roches</a>
         <a href="#/identifier" data-r="identifier">Identifier</a>
+        <a href="#/mystere" data-r="mystere">Mystère</a>
+        <a href="#/carte" data-r="carte">Carte</a>
         <a href="#/tests" data-r="tests">Tests</a>
         <a href="#/mineraux" data-r="mineraux">Minéraux</a>
         <a href="#/classification" data-r="classification">Classification</a>
-        <a href="#/carte" data-r="carte">Carte</a>
         <a href="#/glossaire" data-r="glossaire">Glossaire</a>
       </nav>
-      <button class="btn primary install-btn" id="installBtn" hidden>Installer</button>
-      <button class="icon-btn" id="themeBtn" aria-label="Changer de thème" title="Thème clair / sombre"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+      <button class="btn install-btn" id="installBtn" hidden>Installer</button>
+      <button class="icon-btn" id="themeBtn" aria-label="Changer de thème" title="Thème clair ou sombre"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
     </div>
   </header>
+
+  <nav class="tabbar" id="tabbar" aria-label="Onglets">
+    <a href="#/catalogue" data-r="catalogue"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M4 14.500 8 6l7-2 5 6-1.500 8L9 20z"/><path d="M8 6l4 6 8-2M12 12l-3 8"/></svg>Roches</a>
+    <a href="#/identifier" data-r="identifier"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5.500 5.500"/></svg>Identifier</a>
+    <a href="#/mystere" data-r="mystere"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M8 9a4 4 0 1 1 6 3.500c-1.300.8-2 1.500-2 3"/><path d="M12 19.500v.1"/></svg>Mystère</a>
+    <a href="#/carte" data-r="carte"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0C18.500 15 12 21 12 21z"/><circle cx="12" cy="10" r="2.300"/></svg>Carte</a>
+    <a href="#/savoir" data-r="savoir"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 4 5v13.500c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500V20"/></svg>Savoir</a>
+  </nav>
 
   <main id="app" tabindex="-1">
     <noscript><p>Ce guide nécessite JavaScript.</p></noscript>
@@ -55,13 +60,13 @@
 
   <footer class="footer">
     <p>
-      Guide des roches — code sous licence MIT, textes sous licence CC BY-SA 4.0.
+      Lithos, © 2026 BridgEnzo. <a href="https://github.com/BridgEnzo/Lithos" target="_blank" rel="noopener">Code source</a> sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL v3</a>, textes sous licence <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
       Photos : <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a> (licences individuelles indiquées sur chaque fiche).
-      Fonds de carte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributeurs OpenStreetMap</a>.
+      Fonds de carte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributeurs OpenStreetMap</a> et Natural Earth.
     </p>
     <p>
       <label><input type="checkbox" id="photosToggle"> Charger les photos depuis Wikimedia</label>
-      · <span id="appVersion"></span>
+      <span id="appVersion"></span>
     </p>
   </footer>
 
@@ -73,6 +78,9 @@
   <script src="js/data/legendes.js"></script>
   <script src="js/data/gisements.js"></script>
   <script src="js/texture.js"></script>
+  <script src="js/data/monde.js"></script>
+  <script src="js/specimen.js"></script>
+  <script src="js/paillasse.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

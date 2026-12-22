@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only — © 2026 BridgEnzo */
 /*
  * Service worker : rend le guide utilisable hors ligne.
  * - fichiers du site : « réseau d'abord » (toujours la dernière version quand
@@ -7,16 +8,18 @@
  *   (300 éléments max) pour être revues sans réseau.
  * Pensez à changer VERSION après chaque modification du site.
  */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const APP = 'roches-app-' + VERSION;
 const MEDIA = 'roches-media';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/texture.js',
+  'js/app.js', 'js/texture.js', 'js/specimen.js', 'js/paillasse.js', 'js/data/monde.js',
+  'fonts/archivo.woff2', 'fonts/atkinson.woff2',
   'js/data/magmatiques.js', 'js/data/sedimentaires.js', 'js/data/metamorphiques.js', 'js/data/reference.js', 'js/data/legendes.js', 'js/data/gisements.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
-];
+].concat(('amphibolite andesite ardoise argile argilite arkose basalte bauxite breche calcaire chert conglomerat corneenne craie dacite diatomite diorite dolerite dolomie eclogite ferrubane gabbro gneiss granite granodiorite granulite grauwacke gres gypse halite houille ignimbrite kimberlite komatiite laterite lignite loess lumachelle marbre marne micaschiste migmatite mylonite obsidienne oolithique pegmatite peridotite phonolite phyllade ponce quartzite rhyolite schistebleu scorie serpentinite silex skarn steatite syenite trachyte travertin tuf')
+  .split(' ').map((id) => 'rendus/' + id + '.webp'));
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' contourne le cache HTTP (GitHub Pages garde les fichiers 10 min)
@@ -40,6 +43,18 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // Rendus et polices : cache d'abord (ils ne changent qu'avec VERSION)
+  if (url.origin === location.origin && /\/(rendus|fonts)\//.test(url.pathname)) {
+    e.respondWith(caches.open(APP).then(async (c) => {
+      const hit = await c.match(url.origin + url.pathname);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) c.put(url.origin + url.pathname, res.clone());
+      return res;
+    }));
+    return;
+  }
 
   // Fichiers du site : réseau d'abord (revalidé), cache en secours
   if (url.origin === location.origin) {

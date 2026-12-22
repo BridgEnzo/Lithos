@@ -1,6 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-only — © 2026 BridgEnzo */
 /*
- * Guide des roches — application (routeur + vues)
- * Aucune dépendance hormis Leaflet (cartes). Fonctionne en ouvrant index.html
+ * Lithos — application (routeur + vues)
+ * Échantillons 3D : js/specimen.js et js/paillasse.js. Aucune autre dépendance hormis Leaflet (cartes). Fonctionne en ouvrant index.html
  * directement ou via GitHub Pages.
  */
 (function () {
@@ -11,7 +12,8 @@
    * ========================================================= */
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Échappe le HTML et pose les espaces insécables du français
+  const esc = (s) => String(s).replace(/ (?=[:;!?»%])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const num = (n) => String(n).replace('.', ',');
   const store = {
@@ -19,21 +21,32 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } }
   };
 
-  const APP_VERSION = 'v6';
+  const APP_VERSION = 'v7';
   const ROCHES = (window.ROCHES || []).slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const BY_ID = Object.fromEntries(ROCHES.map((r) => [r.id, r]));
   const FAM = {
-    magmatique: { nom: 'Magmatiques', sing: 'Magmatique', css: 'mag', color: 'var(--mag)', hex: '#c2410c',
+    magmatique: { nom: 'Magmatiques', sing: 'Magmatique', css: 'mag', color: 'var(--mag)', hex: '#d5493b',
       desc: 'Nées du refroidissement d’un magma : en profondeur (plutoniques, grenues) ou en surface (volcaniques, à grain fin ou vitreuses).' },
-    sedimentaire: { nom: 'Sédimentaires', sing: 'Sédimentaire', css: 'sed', color: 'var(--sed)', hex: '#a16207',
+    sedimentaire: { nom: 'Sédimentaires', sing: 'Sédimentaire', css: 'sed', color: 'var(--sed)', hex: '#1f7fb5',
       desc: 'Formées en surface par accumulation de débris, d’organismes ou par précipitation chimique, puis consolidées.' },
-    metamorphique: { nom: 'Métamorphiques', sing: 'Métamorphique', css: 'met', color: 'var(--met)', hex: '#4f5aa8',
+    metamorphique: { nom: 'Métamorphiques', sing: 'Métamorphique', css: 'met', color: 'var(--met)', hex: '#4f8f3a',
       desc: 'Roches transformées à l’état solide par la température et la pression, souvent dans les chaînes de montagnes.' }
   };
   const HCL = { forte: 'Effervescence vive', faible: 'Faible / sur poudre', nulle: 'Aucune' };
   const MAGN = ['Non', 'Parfois faible', 'Oui'];
   const GRAIN = { invisible: 'invisible', fin: 'fin', moyen: 'moyen', grossier: 'grossier' };
 
+  const { ICONS, ic } = window.Paillasse;
+  const ICO = Object.assign({}, ICONS, {
+    photo: ic('<path d="M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13" r="3.500"/>'),
+    liste: ic('<path d="M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M12 6h8M12 12h8M12 18h8"/>'),
+    cle: ic('<path d="M12 3v5M12 8 6 13v3M12 8l6 5v3"/><circle cx="6" cy="18.500" r="2.200"/><circle cx="18" cy="18.500" r="2.200"/>'),
+    gauche: ic('<path d="m14.500 5-7 7 7 7"/>'), droite: ic('<path d="m9.500 5 7 7-7 7"/>')
+  });
+  const STAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/></svg>';
+  // Échantillon pré-rendu (dossier rendus/), sur l'aplat de couleur de sa famille
+  const rendu = (r, alt) => `<img class="rendu" src="rendus/${r.id}.webp" width="480" height="400" alt="${alt ? esc(alt) : ''}" loading="lazy" decoding="async" draggable="false">`;
+  const fc = (r) => 'f-' + r.famille;
   const tex = (r, w, h, leg) => window.RockTexture.render(r, w, h, leg);
   const range = (a, sep) => (a[0] === a[1] ? num(a[0]) : num(a[0]) + (sep || ' – ') + num(a[1]));
   const wikiUrl = (lang, title) => `https://${lang}.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(title)}&go=Go`;
@@ -54,7 +67,7 @@
     const on = Collection.toggle(b.dataset.star);
     $$(`[data-star="${b.dataset.star}"]`).forEach((x) => { x.setAttribute('aria-pressed', on); x.title = on ? 'Dans ma collection' : 'Ajouter à ma collection'; });
   });
-  const starBtn = (id, cls) => `<button class="${cls || 'star'}" data-star="${id}" aria-pressed="${Collection.has(id)}" title="${Collection.has(id) ? 'Dans ma collection' : 'Ajouter à ma collection'}" aria-label="Ma collection">★</button>`;
+  const starBtn = (id, cls) => `<button class="${cls || 'star'}" data-star="${id}" aria-pressed="${Collection.has(id)}" title="${Collection.has(id) ? 'Dans ma collection' : 'Ajouter à ma collection'}" aria-label="Ma collection">${STAR}${cls ? '<span>Ma collection</span>' : ''}</button>`;
 
   /* =========================================================
    * Photos : API Wikipédia (images Wikimedia Commons)
@@ -113,29 +126,8 @@
           }
           store.set(this.key, this.cache);
         } finally { this.pending = null; }
-        this.apply(document);
       })();
       return this.pending;
-    },
-    // Remplace les illustrations par les photos dans les éléments [data-photo]
-    apply(root) {
-      if (!this.enabled) return;
-      $$('[data-photo]', root).forEach((el) => {
-        if (el.dataset.done) return;
-        const r = BY_ID[el.dataset.photo];
-        const p = r && this.get(r);
-        if (!p) return;
-        el.dataset.done = '1';
-        const img = new Image();
-        img.alt = 'Photo : ' + r.nom;
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.referrerPolicy = 'no-referrer';
-        img.onload = () => { img.classList.add('loaded'); setTimeout(() => { const sv = el.querySelector(':scope > svg'); if (sv) sv.remove(); }, 450); };
-        img.onerror = () => img.remove();
-        img.src = p.src;
-        el.appendChild(img);
-      });
     }
   };
 
@@ -252,9 +244,9 @@
     const G = (window.GISEMENTS || {})[r.id];
     if (!G) return '';
     const T = window.GISEMENT_TYPES || {};
-    return `<section class="card block"><h2>🏔️ Formations géologiques où la trouver</h2>
-      <ul class="gis">${G.g.map(([type, txt]) => `<li><a class="gis-type" href="#/catalogue?milieu=${type}" title="Toutes les roches de ce milieu">${T[type] ? T[type][0] + ' ' + esc(T[type][1]) : esc(type)}</a><span>${esc(txt)}</span></li>`).join('')}</ul>
-      ${G.paysage ? `<div class="callout" style="margin-top:1rem"><strong>👀 Sur le terrain, repérez :</strong> ${esc(G.paysage)}</div>` : ''}
+    return `<section class="block"><h2>Dans quels terrains la chercher</h2>
+      <ul class="gis">${G.g.map(([type, txt]) => `<li><a class="gis-type" href="#/catalogue?milieu=${type}" title="Toutes les roches de ce milieu">${T[type] ? esc(T[type][1]) : esc(type)}</a><span>${esc(txt)}</span></li>`).join('')}</ul>
+      ${G.paysage ? `<div class="callout"><p><strong>Sur le terrain, repérez :</strong> ${esc(G.paysage)}</p></div>` : ''}
       <p class="small muted" style="margin-top:.8rem">Pour savoir quelles formations affleurent près de chez vous : carte géologique <a href="https://infoterre.brgm.fr/" target="_blank" rel="noopener">BRGM InfoTerre</a> (France) ou <a href="https://macrostrat.org/map" target="_blank" rel="noopener">Macrostrat</a> (monde).</p>
     </section>`;
   }
@@ -263,24 +255,9 @@
    * Composants
    * ========================================================= */
   function card(r) {
-    return `<a class="card rock-card" href="#/roche/${r.id}">
-      <div class="thumb" data-photo="${r.id}">${tex(r, 240, 160)}</div>
-      ${starBtn(r.id)}
-      <div class="body">
-        <span class="tag ${r.famille}">${esc(FAM[r.famille].sing)}</span>
-        <h3>${esc(r.nom)}</h3>
-        <span class="grp">${esc(r.groupe)}</span>
-        <p>${esc(r.resume)}</p>
-        <div class="mini-facts">
-          <span title="Densité">⚖️ ${range(r.densite, '–')}</span>
-          <span title="Dureté (Mohs)">💎 ${range(r.durete, '–')}</span>
-          <span title="Acide">🧪 ${r.hcl === 'forte' ? 'HCl +' : r.hcl === 'faible' ? 'HCl ±' : 'HCl –'}</span>
-          ${r.magn === 2 ? '<span title="Magnétique">🧲 oui</span>' : ''}
-        </div>
-      </div>
-    </a>`;
+    return `<div class="casier ${fc(r)}">${starBtn(r.id)}<a href="#/roche/${r.id}" style="text-decoration:none;display:flex;flex-direction:column">${rendu(r)}<strong>${esc(r.nom)}</strong><span>${esc(r.groupe)}</span></a></div>`;
   }
-  const swatch = (r, w, h) => `<div class="sw">${tex(r, w || 64, h || 48)}</div>`;
+  const swatch = (r) => `<span class="case ${fc(r)}">${rendu(r)}</span>`;
   const rockLink = (id) => (BY_ID[id] ? `<a href="#/roche/${id}">${esc(BY_ID[id].nom)}</a>` : esc(id));
 
   /* =========================================================
@@ -290,54 +267,40 @@
   function clearMaps() { maps.forEach((m) => { try { m.remove(); } catch (e) {} }); maps = []; }
   function makeMap(el, opts) {
     if (!window.L) { el.innerHTML = '<p class="photo-missing">Carte indisponible (Leaflet non chargé).</p>'; return null; }
-    const m = L.map(el, Object.assign({ scrollWheelZoom: false, worldCopyJump: true }, opts || {}));
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 18, subdomains: 'abc',
+    const m = L.map(el, Object.assign({ minZoom: 1, scrollWheelZoom: false, worldCopyJump: true }, opts || {}));
+    m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+    m.createPane('tuiles').style.zIndex = 450; m.getPane('tuiles').classList.add('leaflet-tile-pane');
+    m.createPane('points').style.zIndex = 500;
+    // Fond dessiné ici (hors ligne) ; le détail OpenStreetMap prend le relais en zoomant
+    if (window.MONDE) L.polygon(window.MONDE.map((p) => p.map((c) => c.map((x) => [x[1], x[0]]))), { className: 'pays', interactive: false, fillOpacity: 1, smoothFactor: 0.6, attribution: 'Natural Earth' }).addTo(m);
+    if (!window.LITHOS_APERCU) L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      minZoom: 5, maxZoom: 18, subdomains: 'abc', pane: 'tuiles',
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(m);
     maps.push(m);
     return m;
   }
   function marker(m, lat, lon, color, html) {
-    return L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95 }).addTo(m).bindPopup(html);
+    return L.circleMarker([lat, lon], { pane: 'points', radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95 }).addTo(m).bindPopup(html);
   }
 
   /* =========================================================
    * Cycle des roches (SVG)
    * ========================================================= */
   function cycleSVG() {
-    const cx = 330, cy = 225, R = 160;
-    const nodes = [
-      { a: -90, t: 'Magma', c: '#7a1d0b', href: '#/classification' },
-      { a: -18, t: 'Roches magmatiques', c: FAM.magmatique.hex, href: '#/catalogue?famille=magmatique' },
-      { a: 54, t: 'Sédiments', c: '#8a7b63', href: '#/catalogue?famille=sedimentaire' },
-      { a: 126, t: 'Roches sédimentaires', c: FAM.sedimentaire.hex, href: '#/catalogue?famille=sedimentaire' },
-      { a: 198, t: 'Roches métamorphiques', c: FAM.metamorphique.hex, href: '#/catalogue?famille=metamorphique' }
+    const N = [
+      { x: 200, y: 48, t: 'Magma', href: '#/classification' },
+      { x: 322, y: 192, t: 'Magmatiques', id: 'granite' },
+      { x: 200, y: 336, t: 'Sédimentaires', id: 'gres' },
+      { x: 78, y: 192, t: 'Métamorphiques', id: 'gneiss' }
     ];
-    const labels = ['Refroidissement, cristallisation', 'Altération, érosion, transport', 'Diagenèse (compaction, cimentation)', 'Métamorphisme (↑ pression, température)', 'Fusion partielle'];
-    const P = (a, r) => [cx + Math.cos(a * Math.PI / 180) * (r || R), cy + Math.sin(a * Math.PI / 180) * (r || R)];
-    let s = `<svg viewBox="0 0 660 450" role="img" aria-labelledby="cyT"><title id="cyT">Le cycle des roches</title>
-      <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--ink-2)"/></marker></defs>`;
-    nodes.forEach((n, i) => {
-      const a1 = n.a + 19, a2 = nodes[(i + 1) % 5].a + (i === 4 ? 360 : 0) - 19;
-      const [x1, y1] = P(a1), [x2, y2] = P(a2);
-      s += `<path d="M ${x1} ${y1} A ${R} ${R} 0 0 1 ${x2} ${y2}" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#arr)"/>`;
-      const am = (a1 + a2) / 2;
-      const [lx, ly] = P(am, R + 30);
-      const anchor = Math.abs(lx - cx) < 30 ? 'middle' : lx > cx ? 'start' : 'end';
-      s += `<text x="${lx}" y="${ly}" font-size="12.5" fill="var(--ink-2)" text-anchor="${anchor}" dominant-baseline="middle">${labels[i]}</text>`;
-    });
-    // flèches internes
-    const [mx, my] = P(-18, R - 52), [tx, ty] = P(198, R - 52);
-    s += `<path d="M ${mx} ${my} L ${tx} ${ty}" stroke="var(--ink-3)" stroke-dasharray="5 4" stroke-width="1.6" marker-end="url(#arr)"/>`;
-    s += `<text x="${cx}" y="${my - 8}" font-size="12" fill="var(--ink-3)" text-anchor="middle">Métamorphisme</text>`;
-    const [ex, ey] = P(198, R - 40), [sx, sy] = P(54, R - 40);
-    s += `<path d="M ${ex} ${ey + 10} L ${sx - 6} ${sy - 10}" stroke="var(--ink-3)" stroke-dasharray="5 4" stroke-width="1.6" marker-end="url(#arr)"/>`;
-    s += `<text x="${cx - 18}" y="${cy + 48}" font-size="12" fill="var(--ink-3)" text-anchor="middle" transform="rotate(32 ${cx - 18} ${cy + 48})">Érosion</text>`;
-    nodes.forEach((n) => {
-      const [x, y] = P(n.a);
-      const w = n.t.length * 7.3 + 26;
-      s += `<a href="${n.href}"><rect x="${x - w / 2}" y="${y - 19}" width="${w}" height="38" rx="19" fill="${n.c}"/><text x="${x}" y="${y + 1}" fill="#fff" font-size="13.5" font-weight="700" text-anchor="middle" dominant-baseline="middle">${n.t}</text></a>`;
+    const E = [['M250 60Q318 78 322 132', 'Refroidissement', 326, 78], ['M320 262Q312 322 262 334', 'Érosion, dépôt', 338, 322], ['M138 334Q88 322 80 262', 'Enfouissement', 62, 322], ['M78 132Q82 78 150 60', 'Fusion', 84, 78]];
+    let s = `<svg viewBox="-6 0 416 412" role="img" aria-label="Le cycle des roches : le magma refroidit en roches magmatiques, l’érosion et le dépôt donnent les sédimentaires, l’enfouissement les métamorphiques, la fusion redonne du magma."><defs><marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink)"/></marker></defs>`;
+    E.forEach(([d, t, x, y]) => (s += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2" marker-end="url(#arr)"/><text x="${x}" y="${y}" font-size="15" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:6px">${t}</text>`));
+    N.forEach((n) => {
+      if (!n.id) { s += `<a href="${n.href}"><circle cx="${n.x}" cy="${n.y}" r="40" fill="#e2401c"/><text x="${n.x}" y="${n.y + 5}" font-size="16" text-anchor="middle" style="fill:#fff">Magma</text></a>`; return; }
+      const r = BY_ID[n.id], v = { magmatique: 'mag', sedimentaire: 'sed', metamorphique: 'met' }[r.famille];
+      s += `<a href="#/catalogue?famille=${r.famille}"><circle cx="${n.x}" cy="${n.y}" r="52" fill="var(--${v}-f)"/><image href="rendus/${n.id}.webp" x="${n.x - 50}" y="${n.y - 44}" width="100" height="83"/><text x="${n.x}" y="${n.y + 68}" font-size="15.500" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:6px">${n.t}</text></a>`;
     });
     return s + '</svg>';
   }
@@ -347,64 +310,136 @@
    * ========================================================= */
   const app = $('#app');
 
+  let paillasse = null; // une seule scène 3D à la fois, libérée au changement de page
+  const VITRINE = ['granite', 'silex', 'micaschiste', 'breche', 'basalte', 'gneiss', 'obsidienne', 'eclogite', 'scorie', 'conglomerat'];
+
   function viewHome() {
-    const count = (f) => ROCHES.filter((r) => r.famille === f).length;
-    const pickIds = ['granite', 'basalte', 'gneiss', 'calcaire', 'obsidienne', 'conglomerat', 'marbre', 'gres', 'micaschiste'];
+    let i = Math.floor(Date.now() / 864e5) % VITRINE.length;
+    const r0 = BY_ID[VITRINE[i]], jour = Mystere.jour();
     app.innerHTML = `
-      <section class="hero">
+      <section class="accueil-tete bande ${fc(r0)}" id="tete">
         <div>
-          <div class="kicker">Guide de terrain</div>
-          <h1>Reconnaître, tester et comprendre les roches</h1>
-          <p class="lead">${ROCHES.length} roches magmatiques, sédimentaires et métamorphiques : description, tests d’identification, formation, lieux où les observer et clé de détermination.</p>
-          <form class="hero-search" id="homeSearch" role="search">
-            <input type="search" name="q" placeholder="Chercher une roche, un minéral… (ex. olivine)" aria-label="Rechercher">
-            <button class="btn primary" type="submit">Chercher</button>
-          </form>
-          <div class="chips">
-            <a class="btn primary" href="#/identifier?mode=photo">📷 Photographier une roche</a>
-            <a class="btn" href="#/identifier">🔎 Identifier une roche</a>
-            <a class="btn ghost" href="#/roche/${ROCHES[Math.floor(Math.random() * ROCHES.length)].id}">🎲 Roche au hasard</a>
-          </div>
+          <h1>Prenez la roche en main</h1>
+          <p class="lead">${ROCHES.length} échantillons à tourner, scier, rayer et tester, avec tout ce qu’il faut pour reconnaître les vôtres.</p>
         </div>
-        <div class="hero-mosaic">
-          ${pickIds.map((id) => BY_ID[id]).filter(Boolean).map((r) => `<a href="#/roche/${r.id}" class="thumb" data-photo="${r.id}" aria-label="${esc(r.nom)}">${tex(r, 160, 160)}<span>${esc(r.nom)}</span></a>`).join('')}
+        <div class="pail" id="pail"></div>
+        <div class="tour">
+          <button class="icon-btn" id="avant" aria-label="Roche précédente">${ICO.gauche}</button>
+          <a href="#/roche/${r0.id}" id="nomRoche">${esc(r0.nom)}</a>
+          <button class="icon-btn" id="apres" aria-label="Roche suivante">${ICO.droite}</button>
         </div>
       </section>
 
-      <div class="section-title"><h2>Les trois grandes familles</h2></div>
-      <div class="grid familles">
-        ${Object.entries(FAM).map(([k, f]) => `
-          <a class="card famille-card" style="--c:${f.color}" href="#/catalogue?famille=${k}">
-            <div class="n">${count(k)}</div>
-            <h3>Roches ${f.nom.toLowerCase()}</h3>
-            <p class="muted small">${f.desc}</p>
-          </a>`).join('')}
+      <form class="cherche" id="homeSearch" role="search">
+        <input type="search" name="q" placeholder="Une roche, un minéral, un lieu" aria-label="Rechercher une roche, un minéral ou un lieu">
+        <button class="btn primary" type="submit">Chercher</button>
+      </form>
+
+      <div class="section-title"><h2>Vous avez trouvé une roche ?</h2></div>
+      <div class="voies">
+        <a href="#/identifier">${ICO.liste}<div><strong>Décrire ce que vous voyez</strong><span>Grain, teinte, dureté : les roches compatibles se classent en direct.</span></div></a>
+        <a href="#/identifier?mode=photo">${ICO.photo}<div><strong>La photographier</strong><span>Analyse des couleurs sur l’appareil, puis identification par IA si vous le souhaitez.</span></div></a>
+        <a href="#/identifier?mode=cle">${ICO.cle}<div><strong>Suivre la clé</strong><span>Une question à la fois, jusqu’au nom de la roche.</span></div></a>
       </div>
 
-      <div class="section-title"><h2>Outils</h2></div>
-      <div class="grid tools">
-        <a class="card tool" href="#/identifier"><span class="ico">🔎</span><strong>Assistant d’identification</strong><span class="muted small">Répondez à quelques observations : les roches compatibles sont classées.</span></a>
-        <a class="card tool" href="#/identifier?mode=photo"><span class="ico">📷</span><strong>Reconnaissance photo</strong><span class="muted small">Photographiez une roche : analyse des couleurs et identification par IA.</span></a>
-        <a class="card tool" href="#/identifier?mode=cle"><span class="ico">🗝️</span><strong>Clé de détermination</strong><span class="muted small">Questions successives jusqu’au nom de la roche.</span></a>
-        <a class="card tool" href="#/tests"><span class="ico">🧪</span><strong>Tests de terrain</strong><span class="muted small">Acide, dureté, densité, aimant… avec calculateur.</span></a>
-        <a class="card tool" href="#/carte"><span class="ico">🗺️</span><strong>Carte des localités</strong><span class="muted small">${ROCHES.reduce((n, r) => n + r.lieux.length, 0)} sites remarquables dans le monde.</span></a>
-      </div>
+      <section class="jour">
+        ${rendu(jour)}
+        <div><h2>La roche mystère du jour</h2>
+        <p>${Mystere.fait() ? 'Vous avez déjà répondu aujourd’hui. Une autre vous attend demain, et l’entraînement reste ouvert.' : 'Sciez-la, grattez-la, versez l’acide, puis donnez son nom. Tout le monde a la même aujourd’hui.'}</p>
+        <a class="btn" href="#/mystere">${Mystere.fait() ? 'S’entraîner' : 'L’examiner'}</a></div>
+      </section>
+
+      <div class="section-title"><h2>Trois familles, trois couleurs</h2><a href="#/catalogue">Voir les ${ROCHES.length} roches</a></div>
+      ${Object.entries(FAM).map(([k, f]) => { const l = ROCHES.filter((r) => r.famille === k); return `
+        <section class="tiroir bande f-${k}">
+          <header><h2>${f.nom}</h2><a href="#/catalogue?famille=${k}">Les ${l.length}</a></header>
+          <p>${f.desc}</p>
+          <div class="tiroir-rang">${l.map((r) => `<a href="#/roche/${r.id}">${rendu(r)}${esc(r.nom)}</a>`).join('')}</div>
+        </section>`; }).join('')}
 
       <div class="section-title"><h2>Le cycle des roches</h2></div>
-      <div class="card pad cycle-wrap">
+      <div class="cycle-wrap">
         <div class="cycle">${cycleSVG()}</div>
         <div>
           <p>Les roches se transforment sans cesse les unes en les autres, au rythme de la tectonique des plaques et de l’érosion.</p>
           <p><strong>Magmatiques</strong> : le magma refroidit en profondeur (granite, gabbro) ou en surface (basalte, rhyolite).</p>
           <p><strong>Sédimentaires</strong> : l’érosion produit des débris qui se déposent et se consolident (grès, argilite) ; les organismes et la chimie de l’eau forment calcaires, évaporites et charbons.</p>
           <p><strong>Métamorphiques</strong> : enfouies, chauffées et comprimées, les roches recristallisent (ardoise, gneiss, marbre) et peuvent finir par fondre.</p>
-          <a class="btn" href="#/classification">Voir la classification détaillée →</a>
+          <a class="btn" href="#/classification">Voir la classification</a>
         </div>
       </div>`;
+    paillasse = window.Paillasse.mount($('#pail'), r0);
+    const aller = (d) => {
+      i = (i + d + VITRINE.length) % VITRINE.length; const r = BY_ID[VITRINE[i]];
+      $('#tete').className = 'accueil-tete bande ' + fc(r); $('#nomRoche').textContent = r.nom; $('#nomRoche').href = '#/roche/' + r.id; paillasse.load(r);
+    };
+    $('#avant').addEventListener('click', () => aller(-1)); $('#apres').addEventListener('click', () => aller(1));
     $('#homeSearch').addEventListener('submit', (e) => {
       e.preventDefault();
       location.hash = '#/catalogue?q=' + encodeURIComponent(e.target.q.value.trim());
     });
+  }
+
+  /* ---------- Roche mystère ---------- */
+  const Mystere = {
+    cle: 'lithos-mystere',
+    etat() { return Object.assign({ jours: {}, serie: 0, record: 0, joues: 0, justes: 0 }, store.get(this.cle, {})); },
+    date(d) { const x = d || new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; },
+    // Même roche pour tous un jour donné ; les 62 passent avant toute répétition
+    jour() { const n = ROCHES.length, d = new Date(), k = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); return ROCHES[(k * 23 + 11) % n]; },
+    fait() { return this.etat().jours[this.date()] !== undefined; },
+    choix(r) {
+      const mix = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+      const autres = [...new Set(mix(r.confusions.map((c) => c[0]).filter((c) => BY_ID[c])).concat(mix(ROCHES.filter((x) => x.famille === r.famille).map((x) => x.id))))].filter((x) => x !== r.id).slice(0, 3);
+      return mix([r.id, ...autres]).map((x) => BY_ID[x]);
+    },
+    noter(ok, duJour) {
+      const e = this.etat(); e.joues++; if (ok) e.justes++;
+      if (duJour) { e.jours = { ...Object.fromEntries(Object.entries(e.jours).slice(-30)), [this.date()]: ok ? 1 : 0 }; }
+      e.serie = ok ? e.serie + 1 : 0; e.record = Math.max(e.record, e.serie); store.set(this.cle, e);
+    }
+  };
+  function viewMystere() {
+    const duJour = !Mystere.fait();
+    const recents = viewMystere.vus || (viewMystere.vus = []);
+    let r = Mystere.jour();
+    if (!duJour) { const pool = ROCHES.filter((x) => !recents.includes(x.id) && x !== r); r = pool[Math.floor(Math.random() * pool.length)]; }
+    recents.push(r.id); if (recents.length > 40) recents.shift();
+    const choix = Mystere.choix(r), faits = new Set(), e = Mystere.etat();
+    app.innerHTML = `
+      <section class="mystere bande" id="scene">
+        <h1 id="mTitre">${duJour ? 'La roche mystère du jour' : 'Quelle est cette roche ?'}</h1>
+        <div class="pail" id="pail"></div>
+      </section>
+      <div id="suite">
+        <div class="choix">${choix.map((c) => `<button data-c="${c.id}">${esc(c.nom)}</button>`).join('')}</div>
+      </div>
+      <p class="serie"><span>Série en cours : <strong id="sSerie">${e.serie}</strong></span><span>Record : <strong id="sRec">${e.record}</strong></span><span>Trouvées : <strong id="sTot">${e.justes} sur ${e.joues}</strong></span></p>`;
+    paillasse = window.Paillasse.mount($('#pail'), r, { onTest: (t) => faits.add(t) });
+    $('#suite').addEventListener('click', (ev) => {
+      if (ev.target.closest('#encore')) return render();
+      const b = ev.target.closest('[data-c]'); if (!b) return;
+      const c = BY_ID[b.dataset.c], ok = c === r, conf = !ok && r.confusions.find((x) => x[0] === c.id), n = faits.size;
+      Mystere.noter(ok, duJour); const s = Mystere.etat();
+      $('#scene').classList.add('fini', fc(r)); $('#mTitre').textContent = r.nom;
+      $('#suite').innerHTML = `<div class="verdict" role="status">
+        <h2>${ok ? 'C’est bien ça' : 'Ce n’était pas « ' + esc(c.nom.toLowerCase()) + ' »'}</h2>
+        <p>${ok ? (n ? `Trouvée avec ${n} test${n > 1 ? 's' : ''}. ` : 'Trouvée du premier coup d’œil. ') : conf ? `<strong>${esc(c.nom)} :</strong> ${esc(conf[1])} ` : ''}${esc(r.resume)}</p>
+        <p><strong>Pour la reconnaître :</strong> ${esc(r.tests[0])}</p>
+        <div class="links"><button class="btn primary" id="encore">Une autre roche</button><a class="btn" href="#/roche/${r.id}">Lire sa fiche</a></div></div>`;
+      $('#sSerie').textContent = s.serie; $('#sRec').textContent = s.record; $('#sTot').textContent = `${s.justes} sur ${s.joues}`;
+    });
+  }
+
+  /* ---------- Savoir ---------- */
+  function viewSavoir() {
+    app.innerHTML = `<div class="page-tete"><h1>Savoir</h1><p>Les méthodes et les repères pour comprendre ce que vous avez sous les yeux.</p></div>
+      <nav class="savoir">
+        <a href="#/tests"><strong>Tests de terrain</strong><span>Dureté, acide, densité, aimant : le matériel, les gestes et la lecture, avec un calculateur de densité.</span></a>
+        <a href="#/mineraux"><strong>Minéraux</strong><span>Les ${window.MINERAUX.length} minéraux qui composent la plupart des roches.</span></a>
+        <a href="#/classification"><strong>Classification</strong><span>Comment les géologues rangent les roches, et le diagramme pression-température.</span></a>
+        <a href="#/glossaire"><strong>Glossaire</strong><span>Les mots du métier, expliqués simplement.</span></a>
+      </nav>`;
   }
 
   /* ---------- Catalogue ---------- */
@@ -419,39 +454,37 @@
   function viewCatalogue(q) {
     const st = { famille: q.famille || '', groupe: q.groupe || '', milieu: q.milieu || '', q: q.q || '', coll: q.coll === '1', tri: q.tri || 'nom' };
     app.innerHTML = `
-      <h1>Catalogue des roches</h1>
-      <div class="card filters">
-        <div class="filters-row">
-          <input type="search" id="fq" placeholder="Nom, minéral, lieu, couleur…" value="${esc(st.q)}" aria-label="Rechercher">
+      <div class="page-tete"><h1>Les roches</h1></div>
+      <div class="filters">
+        <input type="search" id="fq" placeholder="Nom, minéral, lieu, couleur" value="${esc(st.q)}" aria-label="Rechercher">
+        <div class="chips" id="ff">
+          <button class="chip" data-f="">Toutes</button>
+          ${Object.entries(FAM).map(([k, f]) => `<button class="chip" data-f="${k}"><span class="dot" style="color:var(--${f.css}-f)"></span>${f.nom}</button>`).join('')}
+          <button class="chip" id="fc">Ma collection</button>
+        </div>
+        <details class="plus-filtres" ${st.groupe || st.milieu || st.tri !== 'nom' ? 'open' : ''}><summary>Affiner et trier</summary><div>
           <select id="fg" aria-label="Sous-famille"></select>
           <select id="fm" aria-label="Milieu de formation">
-            <option value="">Tous milieux de formation</option>
-            ${Object.entries(window.GISEMENT_TYPES || {}).filter(([k]) => ROCHES.some((r) => hasMilieu(r, k))).map(([k, v]) => `<option value="${k}" ${k === st.milieu ? 'selected' : ''}>${v[0]} ${esc(v[1])}</option>`).join('')}
+            <option value="">Tous les milieux de formation</option>
+            ${Object.entries(window.GISEMENT_TYPES || {}).filter(([k]) => ROCHES.some((r) => hasMilieu(r, k))).map(([k, v]) => `<option value="${k}" ${k === st.milieu ? 'selected' : ''}>${esc(v[1])}</option>`).join('')}
           </select>
           <select id="ft" aria-label="Trier">
-            <option value="nom">Tri : A → Z</option>
-            <option value="densite">Tri : densité</option>
-            <option value="durete">Tri : dureté</option>
-            <option value="famille">Tri : famille</option>
+            <option value="nom">Trier de A à Z</option>
+            <option value="densite">Trier par densité</option>
+            <option value="durete">Trier par dureté</option>
+            <option value="famille">Trier par famille</option>
           </select>
-        </div>
-        <div class="filters-row">
-          <div class="chips" id="ff">
-            <button class="chip" data-f="">Toutes</button>
-            ${Object.entries(FAM).map(([k, f]) => `<button class="chip ${f.css}" data-f="${k}"><span class="dot" style="color:${f.color}"></span> ${f.nom}</button>`).join('')}
-            <button class="chip" id="fc">★ Ma collection</button>
-          </div>
-          <span class="count" id="fn"></span>
-        </div>
+        </div></details>
+        <span class="count" id="fn" aria-live="polite"></span>
       </div>
       <div class="rock-grid" id="grid"></div>`;
-    const grid = $('#grid'), fg = $('#fg'), fq = $('#fq'), ft = $('#ft');
+        const grid = $('#grid'), fg = $('#fg'), fq = $('#fq'), ft = $('#ft');
     ft.value = st.tri;
 
     function fillGroups() {
       const groups = [...new Set(ROCHES.filter((r) => !st.famille || r.famille === st.famille).map((r) => r.groupe))].sort((a, b) => a.localeCompare(b, 'fr'));
       if (st.groupe && !groups.includes(st.groupe)) st.groupe = '';
-      fg.innerHTML = '<option value="">Toutes sous-familles</option>' + groups.map((g) => `<option ${g === st.groupe ? 'selected' : ''}>${esc(g)}</option>`).join('');
+      fg.innerHTML = '<option value="">Toutes les sous-familles</option>' + groups.map((g) => `<option ${g === st.groupe ? 'selected' : ''}>${esc(g)}</option>`).join('');
     }
     function update() {
       $$('#ff [data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === st.famille));
@@ -469,8 +502,7 @@
       if (st.tri === 'famille') list.sort((a, b) => order[a.famille] - order[b.famille] || a.groupe.localeCompare(b.groupe, 'fr'));
       $('#fn').textContent = `${list.length} roche${list.length > 1 ? 's' : ''}`;
       grid.innerHTML = list.length ? list.map(card).join('') :
-        `<div class="empty" style="grid-column:1/-1">${st.coll ? 'Votre collection est vide : cliquez sur ★ sur une fiche pour l’ajouter.' : 'Aucune roche ne correspond. Essayez un autre mot-clé.'}</div>`;
-      Photos.apply(grid);
+        `<div class="empty" style="grid-column:1/-1">${st.coll ? 'Votre collection est vide. Touchez l’étoile d’une roche pour l’y ranger.' : 'Aucune roche ne correspond. Essayez un autre mot-clé.'}</div>`;
       const p = new URLSearchParams();
       if (st.famille) p.set('famille', st.famille);
       if (st.groupe) p.set('groupe', st.groupe);
@@ -506,64 +538,63 @@
       `Photo : <a href="https://${p.lang}.wikipedia.org/wiki/File:${encodeURIComponent(p.file)}" target="_blank" rel="noopener">${esc(p.file.replace(/_/g, ' '))}</a> — Wikimedia Commons (voir licence et auteur)`) : '';
     const bigSrc = p && !p.local ? p.src.replace(/\/\d+px-/, '/960px-') : p && p.src;
 
+    const pct = (t) => { const n = (t.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(',', '.'))); if (!n.length || !/%/.test(t)) return null; return /[<≤]/.test(t) ? [0, n[0]] : /[>≥]/.test(t) ? [n[0], 100] : [n[0], n[1] === undefined ? n[0] : n[1]]; };
+    const voisine = (x, t) => `<a class="${fc(x)}" href="#/roche/${x.id}">${rendu(x)}<span>${t}</span><strong>${esc(x.nom)}</strong></a>`;
+
     app.innerHTML = `
-      <nav class="crumbs"><a href="#/catalogue">Catalogue</a> › <a href="#/catalogue?famille=${r.famille}">${f.nom}</a> › <a href="#/catalogue?famille=${r.famille}&groupe=${encodeURIComponent(r.groupe)}">${esc(r.groupe)}</a></nav>
-      <section class="fiche-head">
+      <section class="fiche-tete bande ${fc(r)}">
         <div>
-          <span class="tag ${r.famille}">${f.sing} · ${esc(r.groupe)}</span>
-          <h1>${esc(r.nom)}</h1>
+          <nav class="crumbs" aria-label="Famille"><a href="#/catalogue?famille=${r.famille}">${f.nom}</a><a href="#/catalogue?famille=${r.famille}&groupe=${encodeURIComponent(r.groupe)}">${esc(r.groupe)}</a></nav>
+          <h1 lang="fr">${esc(r.nom)}</h1>
           ${r.alias.length ? `<div class="alias">Aussi : ${r.alias.map(esc).join(', ')}</div>` : ''}
           <p class="resume">${esc(r.resume)}</p>
-          <div class="idcard">
-            <div><div class="k">Grain</div><div class="v">${r.grain.map((g) => GRAIN[g]).join(' à ')}</div></div>
-            <div><div class="k">Densité</div><div class="v">${range(r.densite)}</div>${gauge(r.densite, 4)}</div>
-            <div><div class="k">Dureté (Mohs)</div><div class="v">${range(r.durete)}</div>${gauge(r.durete, 10)}</div>
-            <div><div class="k">Acide (HCl)</div><div class="v">${HCL[r.hcl]}</div></div>
-            <div><div class="k">Magnétisme</div><div class="v">${MAGN[r.magn]}</div></div>
-            <div><div class="k">Raye le verre</div><div class="v">${r.durete[0] >= 6 ? 'Oui' : r.durete[1] >= 5.5 ? 'Parfois / à peine' : 'Non'}</div></div>
-          </div>
-          <div class="links no-print">
-            ${starBtn(r.id, 'btn').replace('>★<', '>★ Ma collection<')}
-            <button class="btn" onclick="window.print()">🖨️ Imprimer la fiche</button>
-            <a class="btn" href="#/identifier?mode=cle">🗝️ Clé de détermination</a>
-          </div>
+          <div class="links no-print">${starBtn(r.id, 'btn')}</div>
         </div>
-        <div class="media">
-          ${p ? `<figure class="photo"><img src="${esc(bigSrc)}" alt="Photo de ${esc(r.nom)}" referrerpolicy="no-referrer" data-fallback="${esc(p.src)}"><figcaption>${credit}</figcaption></figure>` : ''}
-          ${illustration(r, !p)}
-        </div>
+        <div class="pail" id="pail"></div>
       </section>
 
-      <div class="fiche-body">
+      <div class="faits ${fc(r)}">
+        <div><div class="k">Grain</div><div class="v">${[...new Set([r.grain[0], r.grain[r.grain.length - 1]])].map((g) => GRAIN[g]).join(' à ')}</div></div>
+        <div><div class="k">Densité</div><div class="v">${range(r.densite)}</div>${gauge(r.densite, 4)}</div>
+        <div><div class="k">Dureté (Mohs)</div><div class="v">${range(r.durete)}</div>${gauge(r.durete, 10)}</div>
+        <div><div class="k">Acide</div><div class="v">${HCL[r.hcl]}</div></div>
+        <div><div class="k">Magnétique</div><div class="v">${MAGN[r.magn]}</div></div>
+        <div><div class="k">Raye le verre</div><div class="v">${r.durete[0] >= 6 ? 'Oui' : r.durete[1] >= 5.5 ? 'Parfois' : 'Non'}</div></div>
+      </div>
+
+      <div class="fiche-body ${fc(r)}">
         <div>
-          <section class="card block"><h2>📖 Description</h2>
+          <section class="block"><h2>Description</h2>
             <p>${esc(r.description)}</p>
             <p><strong>Texture :</strong> ${esc(r.texture)}</p>
             <p><strong>Couleur :</strong> ${esc(r.couleur)}</p>
           </section>
 
-          <section class="card block"><h2>⚗️ Composition minéralogique</h2>
-            <div class="table-wrap"><table><thead><tr><th>Minéral</th><th>Proportion</th></tr></thead>
-            <tbody>${r.mineraux.map((m) => `<tr><td>${esc(m[0])}</td><td>${esc(m[1])}</td></tr>`).join('')}</tbody></table></div>
-            <p class="small muted" style="margin-top:.6rem">Aide pour reconnaître les minéraux : <a href="#/mineraux">tableau des minéraux</a>.</p>
+          ${r.confusions.length ? `<section class="block"><h2>À ne pas confondre avec</h2>
+            ${r.confusions.map(([cid, txt]) => BY_ID[cid] ? `<a class="confusion" href="#/roche/${cid}">${swatch(BY_ID[cid])}<div><strong>${esc(BY_ID[cid].nom)}</strong><span>${esc(txt)}</span></div></a>` : '').join('')}
+          </section>` : ''}
+
+          <section class="block"><h2>Vérifier sur votre échantillon</h2>
+            <ul class="checklist">${r.tests.map((t, k) => `<li><input type="checkbox" id="t${k}"><label for="t${k}">${esc(t)}</label></li>`).join('')}</ul>
+            <p><a href="#/tests">Comment faire ces tests</a></p>
           </section>
 
-          <section class="card block"><h2>🔬 Au microscope (lames minces)</h2>
-            <p class="small muted">Une lame mince est une tranche de roche de 30 µm observée au microscope polarisant : en lumière polarisée non analysée (LPNA, « PPL ») puis analysée (LPA, « XPL »), où les minéraux prennent leurs couleurs d’interférence.</p>
+          <section class="block"><h2>Ses minéraux</h2>
+            <ul class="mineraux-barres">${r.mineraux.map((m) => { const p = pct(m[1]); return `<li><span>${esc(m[0])}</span><strong>${esc(m[1])}</strong>${p ? `<i><b style="width:${Math.min(100, p[1])}%"></b><b style="width:${Math.min(100, p[0])}%"></b></i>` : ''}</li>`; }).join('')}</ul>
+            <p><a href="#/mineraux">Reconnaître les minéraux</a></p>
+          </section>
+
+          <section class="block media"><h2>Sa texture de près</h2>
+            ${p ? `<figure class="photo"><img src="${esc(bigSrc)}" alt="Photo de ${esc(r.nom)}" referrerpolicy="no-referrer" data-fallback="${esc(p.src)}"><figcaption>${credit}</figcaption></figure>` : ''}
+            ${illustration(r)}
+          </section>
+
+          <section class="block"><h2>Au microscope</h2>
+            <p>Une lame mince est une tranche de roche de 30 µm observée au microscope polarisant : en lumière polarisée non analysée (LPNA, « PPL ») puis analysée (LPA, « XPL »), où les minéraux prennent leurs couleurs d’interférence.</p>
             <div id="micro"></div>
           </section>
 
-          <section class="card block"><h2>🧪 Tests et identification</h2>
-            <p class="small muted">Cochez au fur et à mesure de vos vérifications (non enregistré).</p>
-            <ul class="checklist">${r.tests.map((t, k) => `<li><input type="checkbox" id="t${k}"><label for="t${k}">${esc(t)}</label></li>`).join('')}</ul>
-            <p class="small" style="margin-top:.8rem">Comment faire ces tests ? → <a href="#/tests">Guide des tests</a></p>
-          </section>
-
-          <section class="card block"><h2>⚠️ Ne pas confondre avec</h2>
-            ${r.confusions.map(([cid, txt]) => BY_ID[cid] ? `<a class="confusion" href="#/roche/${cid}">${swatch(BY_ID[cid])}<div><strong>${esc(BY_ID[cid].nom)}</strong><span>${esc(txt)}</span></div></a>` : '').join('')}
-          </section>
-
-          <section class="card block"><h2>🌋 Formation</h2>
+          <section class="block"><h2>Comment elle se forme</h2>
             <p>${esc(r.formation)}</p>
             <p><strong>Contexte géologique :</strong> ${esc(r.contexte)}</p>
           </section>
@@ -572,28 +603,26 @@
         </div>
 
         <aside>
-          <section class="card block"><h2>📍 Où l’observer</h2>
+          <section class="block"><h2>Où la voir</h2>
             <div class="minimap" id="minimap"></div>
-            <ul class="lieux">${r.lieux.map((l) => `<li><span class="dot" style="color:${f.color};margin-top:.5em"></span><a href="${osmUrl(l[2], l[3])}" target="_blank" rel="noopener">${esc(l[0])} <span class="muted">— ${esc(l[1])}</span></a></li>`).join('')}</ul>
-            <p class="small muted" style="margin-top:.8rem">Respectez la réglementation : prélèvements interdits dans les réserves naturelles géologiques.</p>
+            <ul class="lieux">${r.lieux.map((l) => `<li><a href="${osmUrl(l[2], l[3])}" target="_blank" rel="noopener"><strong>${esc(l[0])}</strong>, ${esc(l[1])}</a></li>`).join('')}</ul>
+            <p class="small muted">Respectez la réglementation : prélèvements interdits dans les réserves naturelles géologiques.</p>
           </section>
-          <section class="card block"><h2>🛠️ Usages</h2><p>${esc(r.usages)}</p></section>
-          <section class="card block callout"><h2>💡 Le saviez-vous ?</h2><p style="margin:0">${esc(r.anecdote)}</p></section>
-          <section class="card block"><h2>🔗 Pour aller plus loin</h2>
+          <section class="block"><h2>À quoi elle sert</h2><p>${esc(r.usages)}</p></section>
+          <section class="block callout"><h2>Le saviez-vous ?</h2><p>${esc(r.anecdote)}</p></section>
+          <section class="block"><h2>Aller plus loin</h2>
             <div class="links">
-              <a class="btn" href="${wikiUrl('fr', r.wiki[0])}" target="_blank" rel="noopener">Wikipédia (FR)</a>
-              <a class="btn" href="${wikiUrl('en', r.wiki[1])}" target="_blank" rel="noopener">Wikipedia (EN)</a>
+              <a class="btn" href="${wikiUrl('fr', r.wiki[0])}" target="_blank" rel="noopener">Wikipédia</a>
               <a class="btn" href="https://commons.wikimedia.org/w/index.php?search=${encodeURIComponent(r.wiki[1] + ' rock')}&title=Special:MediaSearch&type=image" target="_blank" rel="noopener">Plus de photos</a>
+              <button class="btn" onclick="window.print()">Imprimer</button>
             </div>
           </section>
         </aside>
       </div>
 
-      <nav class="fiche-nav">
-        <a class="btn" href="#/roche/${prev.id}">← ${esc(prev.nom)}</a>
-        <a class="btn" href="#/roche/${next.id}">${esc(next.nom)} →</a>
-      </nav>`;
+      <nav class="fiche-nav" aria-label="Roches voisines">${voisine(prev, 'Précédente')}${voisine(next, 'Suivante')}</nav>`;
 
+    paillasse = window.Paillasse.mount($('#pail'), r);
     const bigImg = $('.media .photo img');
     if (bigImg) bigImg.addEventListener('error', () => {
       if (bigImg.src !== bigImg.dataset.fallback) bigImg.src = bigImg.dataset.fallback;
@@ -601,17 +630,17 @@
     });
     Micro.render(r, $('#micro'));
     // Mini-carte
-    const mm = makeMap($('#minimap'));
+    const mm = makeMap($('#minimap'), { zoomSnap: 0.25, worldCopyJump: false });
     if (mm) {
       const pts = r.lieux.map((l) => [l[2], l[3]]);
       r.lieux.forEach((l) => marker(mm, l[2], l[3], f.hex, `<strong>${esc(l[0])}</strong><br>${esc(l[1])}`));
-      if (pts.length === 1) mm.setView(pts[0], 6); else mm.fitBounds(pts, { padding: [30, 30], maxZoom: 7 });
+      if (pts.length === 1) mm.setView(pts[0], 6); else mm.fitBounds(pts, { padding: [30, 30], maxZoom: 7, animate: false });
     }
     // Photo pas encore en cache : on la charge puis on rafraîchit la fiche
     if (!p && Photos.enabled) {
       Photos.prefetch().then(() => {
         if (currentRoute === 'roche/' + id) {
-          if (Photos.get(r)) render(); else { const m = $('#photoMissing'); if (m) m.textContent = 'Photo indisponible (hors ligne ?).'; }
+          if (Photos.get(r)) { const q2 = Photos.get(r), m = $('.media .illu'); if (m) m.insertAdjacentHTML('beforebegin', `<figure class="photo"><img src="${esc(q2.src)}" alt="Photo de ${esc(r.nom)}" referrerpolicy="no-referrer"><figcaption>Photo : <a href="https://${q2.lang}.wikipedia.org/wiki/File:${encodeURIComponent(q2.file)}" target="_blank" rel="noopener">${esc(q2.file.replace(/_/g, ' '))}</a>, Wikimedia Commons (auteur et licence sur la page)</figcaption></figure>`); } else { const m = $('#photoMissing'); if (m) m.textContent = 'Photo indisponible (hors ligne ?).'; }
         }
       });
     }
@@ -667,13 +696,13 @@
    * ========================================================= */
   const AI = {
     models: [
-      ['claude-sonnet-5-5', 'Claude Sonnet 5.5 — recommandé'],
-      ['claude-haiku-5-5', 'Claude Haiku 5.5 — le plus économique'],
-      ['claude-opus-5-5', 'Claude Opus 5.5 — le plus précis']
+      ['claude-sonnet-5-6', 'Claude Sonnet 5.6, recommandé'],
+      ['claude-haiku-5-5', 'Claude Haiku 5.5, le plus économique'],
+      ['claude-opus-5-6', 'Claude Opus 5.6, le plus précis']
     ],
     get key() { return store.get('gr-ai-key', ''); },
     set key(v) { store.set('gr-ai-key', v); },
-    get model() { return store.get('gr-ai-model', 'claude-sonnet-5-5'); },
+    get model() { const m = store.get('gr-ai-model', ''); return this.models.some((x) => x[0] === m) ? m : /opus/.test(m) ? 'claude-opus-5-6' : 'claude-sonnet-5-6'; },
     set model(v) { store.set('gr-ai-model', v); },
     catalogue() {
       return ROCHES.map((r) => `${r.id} | ${r.nom} | ${FAM[r.famille].sing}, ${r.groupe} | ${r.couleur} | ${r.texture} | HCl : ${HCL[r.hcl]}`).join('\n');
@@ -820,15 +849,15 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       <div class="photo-tool">
         <div>
           <div class="card pad">
-            <h2 style="font-size:1.25rem">📷 Photographier la roche</h2>
+            <h2 style="font-size:1.25rem">Photographier la roche</h2>
             <ul class="small tips">
               <li>Une <strong>cassure fraîche</strong> (pas la surface altérée), de près et nette.</li>
               <li><strong>Lumière naturelle</strong>, sans flash ; mouiller la surface aide à voir les couleurs.</li>
               <li>Une <strong>pièce</strong> à côté pour l’échelle, la roche au centre de l’image.</li>
             </ul>
             <div class="links">
-              <label class="btn primary file-btn">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" id="camIn" hidden></label>
-              <label class="btn file-btn">🖼️ Galerie<input type="file" accept="image/*" id="galIn" hidden></label>
+              <label class="btn primary file-btn">Prendre une photo<input type="file" accept="image/*" capture="environment" id="camIn" hidden></label>
+              <label class="btn file-btn">Galerie<input type="file" accept="image/*" id="galIn" hidden></label>
             </div>
             <label class="ctx">Où l’avez-vous trouvée ? <span class="muted">(facultatif, améliore l’analyse IA)</span>
               <input type="search" id="ctxIn" placeholder="ex. plage en Bretagne, carrière dans le Jura…" value="${esc(store.get('gr-photo-ctx', ''))}">
@@ -839,7 +868,7 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
         <div id="photoRes"></div>
       </div>
       <details class="card pad ai-settings" id="aiSet" ${AI.key ? '' : 'open'}>
-        <summary><strong>⚙️ Reconnaissance par IA</strong> <span class="muted small" id="keyState">${AI.key ? '— clé enregistrée sur cet appareil' : '— à configurer'}</span></summary>
+        <summary><strong>Reconnaissance par IA</strong> <span class="muted small" id="keyState">${AI.key ? '— clé enregistrée sur cet appareil' : '— à configurer'}</span></summary>
         <p class="small">L’analyse IA envoie la photo à Claude (Anthropic) avec la liste des roches du guide. Elle nécessite <strong>votre propre clé API</strong>, à créer sur <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (compte avec quelques euros de crédit). Une analyse coûte de l’ordre d’un à quelques centimes.</p>
         <p class="small muted">La clé est enregistrée uniquement dans ce navigateur et n’est envoyée qu’à api.anthropic.com. Ne l’utilisez pas sur un appareil partagé ; vous pouvez la supprimer ici à tout moment et fixer une limite de dépense dans la console.</p>
         <div class="ai-form">
@@ -850,6 +879,7 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
         </div>
       </details>`;
 
+    if (window.LITHOS_APERCU) $('#aiSet', el).outerHTML = '<p class="muted" style="margin-top:2rem">Aperçu : la reconnaissance par IA fonctionne seulement sur le site publié.</p>';
     let current = null;
     const res = $('#photoRes', el);
     res.innerHTML = '<div class="card pad empty-photo"><p class="muted">Prenez ou choisissez une photo : une première analyse des couleurs s’affiche aussitôt, sans connexion. L’analyse IA propose ensuite un nom de roche et les tests pour le confirmer.</p></div>';
@@ -873,21 +903,21 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       const L = current.local;
       res.innerHTML = `
         <div class="card pad">
-          <h2 style="font-size:1.2rem">🎨 Analyse des couleurs <span class="muted small">(sur l’appareil)</span></h2>
+          <h2 style="font-size:1.2rem">Analyse des couleurs <span class="muted small">(sur l’appareil)</span></h2>
           <div class="palette">${L.clusters.map((c) => `<span style="background:${c.hex};flex:${Math.max(c.share, 0.06)}" title="${Math.round(c.share * 100)} %"></span>`).join('')}</div>
           <p>Teinte dominante <strong>${T[L.teinte]}</strong>. ${L.hetero
             ? 'Plusieurs couleurs nettement distinctes : la roche est probablement faite de <strong>cristaux ou de fragments différents</strong> (roche grenue, détritique ou rubanée).'
             : 'Couleur assez <strong>homogène</strong> : grain fin, verre, roche faite d’un seul minéral, ou photo trop floue/éloignée.'}</p>
           <p class="small muted">Couleurs proches des illustrations de : ${L.proches.map((x) => rockLink(x.r.id)).join(', ')}. <em>Indicatif seulement : la couleur ne suffit pas à identifier une roche.</em></p>
-          <div class="links"><button class="btn" id="toAssist">Continuer dans l’assistant (teinte pré-remplie) →</button></div>
+          <div class="links"><button class="btn" id="toAssist">Continuer dans l’assistant (teinte pré-remplie)</button></div>
         </div>
         <div class="card pad" id="aiBox">
-          <h2 style="font-size:1.2rem">🤖 Reconnaissance par IA</h2>
+          <h2 style="font-size:1.2rem">Reconnaissance par IA</h2>
           ${AI.key
             ? `<p class="small muted">Modèle : ${esc((AI.models.find((m) => m[0] === AI.model) || [0, AI.model])[1])}. La photo, le lieu indiqué et vos réponses de l’assistant seront envoyés à Anthropic.</p>
                <button class="btn primary" id="aiGo">Analyser cette photo</button>`
             : `<p class="small">Configurez votre clé API ci-dessous pour obtenir une identification détaillée.</p>
-               <button class="btn" id="aiCfg">⚙️ Configurer</button>`}
+               <button class="btn" id="aiCfg">Configurer</button>`}
           <div id="aiOut" aria-live="polite"></div>
         </div>`;
       $('#toAssist', res).addEventListener('click', () => {
@@ -928,18 +958,18 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
           const rock = c.id && BY_ID[c.id];
           const conf = Math.max(0, Math.min(100, Math.round(+c.confiance || 0)));
           return `<div class="ai-cand${i === 0 ? ' top' : ''}">
-            ${rock ? `<a href="#/roche/${rock.id}" class="sw">${tex(rock, 120, 90)}</a>` : '<div class="sw unknown">?</div>'}
+            ${rock ? `<a href="#/roche/${rock.id}" class="case ${fc(rock)}">${rendu(rock)}</a>` : '<div class="unknown">?</div>'}
             <div>
               <div class="ai-name">${rock ? `<a href="#/roche/${rock.id}">${esc(rock.nom)}</a>` : esc(c.nom || 'Hors catalogue')} <span class="score">${conf} %</span></div>
               <div class="bar"><i style="width:${conf}%;background:${conf > 60 ? 'var(--ok)' : conf > 30 ? 'var(--warn)' : 'var(--bad)'}"></i></div>
               ${c.indices ? `<p class="small"><strong>Pour :</strong> ${esc(c.indices)}</p>` : ''}
               ${c.contre ? `<p class="small muted"><strong>Contre :</strong> ${esc(c.contre)}</p>` : ''}
-              ${rock ? `<div class="links">${starBtn(rock.id, 'btn small-btn').replace('>★<', '>★ Ma collection<')}<a class="btn small-btn" href="#/roche/${rock.id}">Voir la fiche</a></div>` : ''}
+              ${rock ? `<div class="links">${starBtn(rock.id, 'btn small-btn')}<a class="btn small-btn" href="#/roche/${rock.id}">Voir la fiche</a></div>` : ''}
             </div></div>`;
         }).join('')}</div>
-        ${r.tests && r.tests.length ? `<h3 style="font-family:var(--sans);font-size:1rem;margin-top:1rem">🧪 Pour confirmer</h3><ul class="checklist">${r.tests.map((t, i) => `<li><input type="checkbox" id="at${i}"><label for="at${i}">${esc(t)}</label></li>`).join('')}</ul>` : ''}
-        ${r.conseil_photo ? `<p class="small muted" style="margin-top:.8rem">📸 ${esc(r.conseil_photo)}</p>` : ''}
-        ${r.observations ? `<div class="links" style="margin-top:.8rem"><button class="btn" id="obsToAssist">Reporter ces observations dans l’assistant →</button></div>` : ''}
+        ${r.tests && r.tests.length ? `<h3 style="font-family:var(--sans);font-size:1rem;margin-top:1rem">Pour confirmer</h3><ul class="checklist">${r.tests.map((t, i) => `<li><input type="checkbox" id="at${i}"><label for="at${i}">${esc(t)}</label></li>`).join('')}</ul>` : ''}
+        ${r.conseil_photo ? `<p class="small muted" style="margin-top:.8rem">${esc(r.conseil_photo)}</p>` : ''}
+        ${r.observations ? `<div class="links" style="margin-top:.8rem"><button class="btn" id="obsToAssist">Reporter ces observations dans l’assistant</button></div>` : ''}
         <p class="tiny muted" style="margin-top:.8rem">Identification automatique indicative : confirmez toujours avec les tests (acide, dureté, densité).</p>`;
       const b = $('#obsToAssist', out);
       if (b) b.addEventListener('click', () => {
@@ -951,6 +981,7 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
     }
 
     // Réglages de la clé
+    if (window.LITHOS_APERCU) return;
     $('#keySave', el).addEventListener('click', async () => {
       const k = $('#keyIn', el).value.trim(), msg = $('#keyMsg', el);
       AI.model = $('#modelIn', el).value;
@@ -959,11 +990,11 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       msg.textContent = 'Vérification de la clé…';
       try {
         await AI.call({ model: AI.model, max_tokens: 16, messages: [{ role: 'user', content: 'Réponds OK.' }] });
-        msg.textContent = '✅ Clé valide et enregistrée sur cet appareil.';
+        msg.textContent = 'Clé valide et enregistrée sur cet appareil.';
         $('#keyState', el).textContent = '— clé enregistrée sur cet appareil';
         if (current) showLocal();
       } catch (err) {
-        msg.textContent = err.status === 401 ? '❌ Clé refusée par Anthropic.' : '⚠️ Clé enregistrée, mais la vérification a échoué : ' + err.message;
+        msg.textContent = err.status === 401 ? 'Clé refusée par Anthropic.' : 'Clé enregistrée, mais la vérification a échoué : ' + err.message;
       }
     });
     $('#modelIn', el).addEventListener('change', (e) => { AI.model = e.target.value; });
@@ -978,11 +1009,11 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   function viewIdentifier(q) {
     const mode = ['cle', 'photo'].includes(q.mode) ? q.mode : 'assistant';
     app.innerHTML = `
-      <h1>Identifier une roche</h1>
+      <div class="page-tete"><h1>Identifier une roche</h1></div>
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="${mode === 'assistant'}" data-mode="assistant">🔎 Assistant multicritère</button>
-        <button role="tab" aria-selected="${mode === 'photo'}" data-mode="photo">📷 Photo</button>
-        <button role="tab" aria-selected="${mode === 'cle'}" data-mode="cle">🗝️ Clé de détermination</button>
+        <button role="tab" aria-selected="${mode === 'assistant'}" data-mode="assistant">Décrire</button>
+        <button role="tab" aria-selected="${mode === 'photo'}" data-mode="photo">Photo</button>
+        <button role="tab" aria-selected="${mode === 'cle'}" data-mode="cle">Suivre la clé</button>
       </div>
       <div id="identBody"></div>`;
     $('.tabs').addEventListener('click', (e) => {
@@ -996,23 +1027,27 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       <p class="muted">Renseignez ce que vous observez, laissez vide ce que vous ignorez. Les roches compatibles sont classées en direct. <a href="#/tests">Comment faire les tests ?</a></p>
       <div class="ident">
         <div id="qs">${QUESTIONS.map((qq) => `
-          <div class="card q" data-q="${qq.id}">
+          <div class="q" data-q="${qq.id}">
             <h3>${qq.titre}</h3><div class="help">${qq.help}</div>
             <div class="chips">${qq.opts.map(([v, l]) => `<button class="chip" data-v="${v}" aria-pressed="${ans[qq.id] === v}">${l}</button>`).join('')}</div>
           </div>`).join('')}
-          <button class="btn" id="reset">↺ Tout effacer</button>
+          <button class="btn" id="reset">Tout effacer</button>
         </div>
-        <div class="card pad results"><h2 style="font-size:1.2rem">Roches compatibles</h2><div id="res"></div></div>
-      </div>`;
+        <div class="results" id="listeRes"><h2>Roches compatibles</h2><div id="res"></div></div>
+      </div>
+      <button class="plateau" id="plateau" hidden></button>`;
+    $('#plateau').addEventListener('click', () => $('#listeRes').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     function update() {
       const scored = ROCHES.map((r) => Object.assign({ r }, scoreRock(r, ans)));
       const n = scored[0] ? scored[0].n : 0;
+      const pl = $('#plateau'); pl.hidden = !n;
       if (!n) { $('#res').innerHTML = '<p class="muted">Commencez par choisir au moins un critère.</p>'; return; }
       scored.sort((a, b) => b.s - a.s || a.r.nom.localeCompare(b.r.nom, 'fr'));
-      const top = scored.filter((x) => x.s >= 0.5).slice(0, 12);
+      const top = scored.filter((x) => x.s >= 0.5).slice(0, 12), sures = scored.filter((x) => x.s >= 0.999).length;
+      pl.innerHTML = `<span class="cases">${scored.slice(0, 3).map((x) => swatch(x.r)).join('')}</span><span class="t">${sures > 1 ? sures + ' roches correspondent' : sures === 1 ? esc(scored[0].r.nom) + ' correspond' : 'La plus proche : ' + esc(scored[0].r.nom.toLowerCase())}</span>${ICO.droite.replace('class="ico"', 'class="ico" style="transform:rotate(90deg)"')}`;
       $('#res').innerHTML = (top.length ? top : scored.slice(0, 5)).map((x) => `
-        <a class="result" href="#/roche/${x.r.id}">${swatch(x.r, 56, 42)}
-          <div><strong>${esc(x.r.nom)}</strong><div class="why">${x.bad.length ? 'Écart : ' + x.bad.join(', ') : 'Correspond à tous vos critères'}</div>
+        <a class="result" href="#/roche/${x.r.id}">${swatch(x.r)}
+          <div><strong>${esc(x.r.nom)}</strong><div class="why">${x.bad.length ? 'En désaccord : ' + x.bad.join(', ') : 'Correspond à tous vos critères'}</div>
           <div class="bar"><i style="width:${Math.round(x.s * 100)}%;background:${x.s > 0.85 ? 'var(--ok)' : x.s > 0.65 ? 'var(--warn)' : 'var(--bad)'}"></i></div></div>
           <span class="score">${Math.round(x.s * 100)} %</span></a>`).join('') +
         `<p class="small muted" style="margin-top:.8rem">${n} critère${n > 1 ? 's' : ''} renseigné${n > 1 ? 's' : ''}. Confirmez toujours avec les tests de la fiche.</p>`;
@@ -1039,30 +1074,28 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       if (type === 'k') node = window.CLE[id]; else { target = id; break; }
     }
     const go = (p) => '#/identifier?mode=cle' + (p.length ? '&p=' + p.join('.') : '');
-    const back = path.length ? `<a class="btn" href="${go(path.slice(0, -1))}">← Retour</a>` : '';
-    const crumbHtml = crumbs.length ? `<div class="key-path">${crumbs.map((c) => `<span>${esc(c)}</span>`).join('')}</div>` : '';
+    const back = path.length ? `<a class="btn" href="${go(path.slice(0, -1))}">Retour</a>` : '';
+    const crumbHtml = crumbs.length ? `<ol class="key-path">${crumbs.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : '';
     if (target) {
       const r = BY_ID[target];
-      el.innerHTML = `<div class="card pad key-box">${crumbHtml}
-        <div class="kicker">Résultat probable</div>
+      el.innerHTML = `<div class="key-box">${crumbHtml}
+        
         <div class="key-result">
-          <div class="sw" data-photo="${r.id}">${tex(r, 240, 160)}</div>
-          <div><h2>${esc(r.nom)}</h2><p>${esc(r.resume)}</p>
+          <div class="case ${fc(r)}">${rendu(r)}</div>
+          <div><h2>Probablement : ${esc(r.nom.toLowerCase())}</h2><p>${esc(r.resume)}</p>
             <h3 style="font-family:var(--sans);font-size:1rem">Vérifiez avec ces tests :</h3>
             <ul>${r.tests.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-            <div class="links"><a class="btn primary" href="#/roche/${r.id}">Voir la fiche complète</a>${back}<a class="btn ghost" href="${go([])}">↺ Recommencer</a></div>
+            <div class="links"><a class="btn primary" href="#/roche/${r.id}">Voir la fiche complète</a>${back}<a class="btn ghost" href="${go([])}">Recommencer</a></div>
           </div></div>
           ${r.confusions.length ? `<p class="small muted" style="margin-top:1rem">Hésitation possible avec : ${r.confusions.map((c) => rockLink(c[0])).join(', ')}.</p>` : ''}
         </div>`;
-      Photos.apply(el);
       return;
     }
-    el.innerHTML = `<div class="card pad key-box">${crumbHtml}
-      <div class="kicker">Question ${path.length + 1}</div>
+    el.innerHTML = `<div class="key-box">${crumbHtml}
       <div class="key-q">${esc(node.q)}</div>
       ${node.aide ? `<p class="small muted">${esc(node.aide)}</p>` : ''}
       <div class="answers">${node.r.map((a, i) => `<button data-i="${i}">${esc(a[0])}</button>`).join('')}</div>
-      <div class="links" style="margin-top:1rem">${back}${path.length ? `<a class="btn ghost" href="${go([])}">↺ Recommencer</a>` : ''}</div>
+      <div class="links" style="margin-top:1rem">${back}${path.length ? `<a class="btn ghost" href="${go([])}">Recommencer</a>` : ''}</div>
     </div>`;
     $('.answers', el).addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]');
@@ -1074,10 +1107,10 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   function viewTests() {
     const mohsColors = ['#c9c2b7', '#b9b0a4', '#a99c8f', '#9a897a', '#8a7765', '#7b6450', '#6b523c', '#5b4028', '#4c2e15', '#3c1c02'];
     app.innerHTML = `
-      <h1>Tests d’identification</h1>
-      <p class="muted" style="max-width:70ch">Une identification fiable croise plusieurs indices : observation, dureté, réaction à l’acide, densité et contexte de terrain. Voici comment réaliser chaque test avec un matériel simple.</p>
-      <div class="card pad" style="margin:1.2rem 0">
-        <h2 style="font-size:1.2rem">🎒 Le kit du géologue amateur</h2>
+      <div class="page-tete"><h1>Tests de terrain</h1></div>
+      <p class="muted" style="max-width:62ch">Une identification fiable croise plusieurs indices : observation, dureté, réaction à l’acide, densité et contexte de terrain. Voici comment réaliser chaque test avec un matériel simple.</p>
+      <div style="margin:1.8rem 0">
+        <h2>Le kit du géologue amateur</h2>
         <ul class="kit">
           <li>Loupe ×10</li><li>Marteau de géologue + lunettes de protection</li><li>Flacon d’HCl dilué à 10 % (compte-gouttes)</li>
           <li>Couteau en acier ou clou</li><li>Plaque de verre et pièce de cuivre</li><li>Plaque de porcelaine non émaillée</li>
@@ -1086,13 +1119,13 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       </div>
       <div class="tests-grid">
         ${window.TESTS.map((t) => `
-          <section class="card pad test" id="test-${t.id}">
-            <h2><span>${t.icone}</span> ${esc(t.titre)}</h2>
+          <section class="test" id="test-${t.id}">
+            <h2>${esc(t.titre)}</h2>
             <div class="mat"><strong>Matériel :</strong> ${esc(t.materiel)}</div>
             <p>${esc(t.principe)}</p>
             ${t.id === 'durete' ? `<div class="mohs" aria-hidden="true">${mohsColors.map((c, i) => `<div style="background:${c}">${i + 1}</div>`).join('')}</div>` : ''}
             <ol>${t.etapes.map((e) => `<li>${esc(e)}</li>`).join('')}</ol>
-            ${t.lecture.length ? `<div class="table-wrap"><table><tbody>${t.lecture.map((l) => `<tr><th scope="row" style="text-transform:none;letter-spacing:0;color:var(--ink);font-size:.88rem">${esc(l[0])}</th><td>${esc(l[1])}</td></tr>`).join('')}</tbody></table></div>` : ''}
+            ${t.lecture.length ? `<div class="table-wrap"><table><tbody>${t.lecture.map((l) => `<tr><th scope="row">${esc(l[0])}</th><td>${esc(l[1])}</td></tr>`).join('')}</tbody></table></div>` : ''}
             ${t.id === 'densite' ? `
               <form class="calc" id="calc" onsubmit="return false">
                 <label>Masse dans l’air M (g)<input type="number" id="cM" min="0" step="0.1" inputmode="decimal" placeholder="ex. 132,5"></label>
@@ -1115,12 +1148,9 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   /* ---------- Minéraux ---------- */
   function viewMineraux() {
     app.innerHTML = `
-      <h1>Minéraux des roches</h1>
-      <p class="muted" style="max-width:70ch">Les roches sont des assemblages de minéraux. Savoir reconnaître la vingtaine de minéraux les plus courants permet d’identifier la plupart des roches.</p>
-      <div class="card filters"><input type="search" id="mq" placeholder="Filtrer (ex. vert, 7, clivage, aimant…)" aria-label="Filtrer les minéraux"></div>
-      <div class="card table-wrap"><table>
-        <thead><tr><th>Minéral</th><th>Couleur</th><th>Dureté</th><th>Éclat</th><th>Clivage / cassure</th><th>Indice clé</th><th>Présent dans</th></tr></thead>
-        <tbody id="mt"></tbody></table></div>`;
+      <div class="page-tete"><h1>Minéraux</h1><p>Les roches sont des assemblages de minéraux. Savoir reconnaître la vingtaine de minéraux les plus courants permet d’identifier la plupart des roches.</p></div>
+      <div class="filters"><input type="search" id="mq" placeholder="vert, 7, clivage, aimant…" aria-label="Filtrer les minéraux"></div>
+      <div class="min-liste" id="mt"></div>`;
     const rows = window.MINERAUX.map((m) => {
       const key = norm(m[0].split(' ')[0]);
       const rocks = ROCHES.filter((r) => r.mineraux.some((x) => norm(x[0]).includes(key))).slice(0, 6);
@@ -1129,8 +1159,9 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
     const draw = () => {
       const w = norm($('#mq').value).split(/\s+/).filter(Boolean);
       $('#mt').innerHTML = rows.filter((x) => w.every((k) => x.s.includes(k))).map(({ m, rocks }) => `
-        <tr><td><strong>${esc(m[0])}</strong></td><td>${esc(m[1])}</td><td>${esc(m[2])}</td><td>${esc(m[3])}</td><td>${esc(m[4])}</td><td>${esc(m[5])}</td>
-        <td class="small">${rocks.map((r) => rockLink(r.id)).join(', ') || '—'}</td></tr>`).join('');
+        <section class="mineral"><h2>${esc(m[0])}</h2>
+          <dl>${['Couleur', 'Dureté', 'Éclat', 'Cassure', 'Indice clé'].map((k, i) => `<dt>${k}</dt><dd>${i === 4 ? '<strong>' : ''}${esc(m[i + 1])}${i === 4 ? '</strong>' : ''}</dd>`).join('')}</dl>
+          ${rocks.length ? `<div>Présent dans : ${rocks.map((r) => rockLink(r.id)).join(', ')}</div>` : ''}</section>`).join('') || '<p class="empty">Aucun minéral ne correspond.</p>';
     };
     $('#mq').addEventListener('input', draw); draw();
   }
@@ -1155,9 +1186,9 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       const cx = (X(t1) + X(t2)) / 2, cy = Y(p1) + (p2 - p1 > 0.3 ? 18 : 12);
       s += `<text x="${cx}" y="${cy}" font-size="12" font-weight="700" fill="var(--ink)" text-anchor="middle">${n}</text>`;
       if (p2 - p1 > 0.3) rocks.forEach((id, i) => {
-        s += `<a href="#/roche/${id}"><text x="${cx}" y="${cy + 16 + i * 14}" font-size="11.5" fill="var(--accent)" text-anchor="middle" text-decoration="underline">${esc(BY_ID[id].nom)}</text></a>`;
+        s += `<a href="#/roche/${id}"><text x="${cx}" y="${cy + 16 + i * 14}" font-size="11.5" fill="var(--ink)" text-anchor="middle" text-decoration="underline">${esc(BY_ID[id].nom)}</text></a>`;
       });
-      else s += `<a href="#/roche/${rocks[0]}"><text x="${cx}" y="${cy + 12}" font-size="11" fill="var(--accent)" text-anchor="middle" text-decoration="underline">${rocks.map((id) => BY_ID[id].nom).join(', ')}</text></a>`;
+      else s += `<a href="#/roche/${rocks[0]}"><text x="${cx}" y="${cy + 12}" font-size="11" fill="var(--ink)" text-anchor="middle" text-decoration="underline">${rocks.map((id) => BY_ID[id].nom).join(', ')}</text></a>`;
     });
     s += `<path d="M ${X(790)} ${Y(0.03)} Q ${X(695)} ${Y(0.3)} ${X(678)} ${Y(0.8)} L ${X(668)} ${Y(1.6)} L ${X(676)} ${Y(2.9)}" stroke="var(--bad)" stroke-width="2" stroke-dasharray="6 4" fill="none"/>`;
     s += `<text x="${X(684)}" y="${Y(2.92)}" font-size="10.5" fill="var(--bad)">← début de fusion (migmatites)</text>`;
@@ -1171,11 +1202,11 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   function viewClassification() {
     const L = (ids) => ids.map(rockLink).join(' ');
     app.innerHTML = `
-      <h1>Classification des roches</h1>
+      <div class="page-tete"><h1>Classification</h1></div>
       <p class="muted" style="max-width:72ch">Cliquez sur un nom pour ouvrir sa fiche. Ces tableaux sont simplifiés : la classification officielle des roches magmatiques (diagramme QAPF de Streckeisen, diagramme TAS) repose sur des proportions minérales et des analyses chimiques.</p>
 
-      <div class="section-title"><h2><span class="dot" style="color:var(--mag)"></span> Roches magmatiques</h2></div>
-      <div class="card pad">
+      <div class="section-title"><h2><span class="dot" style="color:var(--mag-f)"></span> Roches magmatiques</h2></div>
+      <div class="deborde card">
         <p>Deux critères : la <strong>vitesse de refroidissement</strong> (taille des cristaux) et la <strong>composition chimique</strong> (teneur en silice SiO₂, qui va de pair avec la couleur).</p>
         <div class="table-wrap"><table class="classif">
           <thead><tr><th></th><th>Felsique / acide<br>&gt; 63 % SiO₂</th><th>Intermédiaire<br>52 – 63 %</th><th>Mafique / basique<br>45 – 52 %</th><th>Ultramafique<br>&lt; 45 %</th></tr></thead>
@@ -1186,12 +1217,11 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
             <tr><th scope="row">Vitreuse / pyroclastique</th><td>${L(['obsidienne', 'ponce', 'ignimbrite'])}</td><td>${L(['tuf'])}</td><td>${L(['scorie'])}</td><td class="muted">—</td></tr>
             <tr class="silica"><th scope="row">Teinte</th><td style="background:#efe3d6;color:#5a4636">Claire</td><td style="background:#b9aa99;color:#2c2018">Moyenne</td><td style="background:#4d4741;color:#fff">Sombre</td><td style="background:#5d6b3a;color:#fff">Verte, très dense</td></tr>
           </tbody></table></div>
-                </div>
         <p class="small muted" style="margin-top:.8rem">Trachyte, phonolite et syénite appartiennent à la série alcaline (riche en Na et K) ; ils sont rangés ici avec les intermédiaires pour simplifier.</p>
       </div>
 
-      <div class="section-title"><h2><span class="dot" style="color:var(--sed)"></span> Roches sédimentaires</h2></div>
-      <div class="card pad">
+      <div class="section-title"><h2><span class="dot" style="color:var(--sed-f)"></span> Roches sédimentaires</h2></div>
+      <div class="deborde card">
         <div class="table-wrap"><table class="classif">
           <thead><tr><th>Origine</th><th>Critère</th><th>Roches</th></tr></thead>
           <tbody>
@@ -1209,8 +1239,8 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
           </tbody></table></div>
       </div>
 
-      <div class="section-title"><h2><span class="dot" style="color:var(--met)"></span> Roches métamorphiques</h2></div>
-      <div class="card pad">
+      <div class="section-title"><h2><span class="dot" style="color:var(--met-f)"></span> Roches métamorphiques</h2></div>
+      <div class="deborde card">
         <h3>Séries métamorphiques : une même roche à des degrés croissants</h3>
         <p class="small muted">Roche d’origine (protolithe) → transformation avec l’augmentation de la température et de la pression.</p>
         <div class="series"><span class="s">Argile</span><i>→</i>${L(['argilite'])}<i>→</i>${L(['ardoise'])}<i>→</i>${L(['phyllade'])}<i>→</i>${L(['micaschiste'])}<i>→</i>${L(['gneiss'])}<i>→</i>${L(['migmatite'])}</div>
@@ -1229,18 +1259,17 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   function viewCarte(q) {
     const on = new Set(q.famille ? [q.famille] : Object.keys(FAM));
     app.innerHTML = `
-      <h1>Carte des localités</h1>
-      <p class="muted">Sites remarquables où observer chaque roche. Cliquez sur un point pour ouvrir la fiche.</p>
-      <div class="chips" id="mf" style="margin-bottom:1rem">${Object.entries(FAM).map(([k, f]) => `<button class="chip ${f.css}" data-f="${k}" aria-pressed="${on.has(k)}"><span class="dot" style="color:${f.color}"></span> ${f.nom}</button>`).join('')}</div>
+      <div class="page-tete"><h1>Où les voir</h1></div>
+      <div class="chips" id="mf" style="margin-bottom:1rem">${Object.entries(FAM).map(([k, f]) => `<button class="chip" data-f="${k}" aria-pressed="${on.has(k)}"><span class="dot" style="color:${f.hex}"></span>${f.nom}</button>`).join('')}</div>
       <div class="bigmap" id="bigmap"></div>`;
-    const m = makeMap($('#bigmap'), { scrollWheelZoom: true });
+    const m = makeMap($('#bigmap'), { minZoom: 2, scrollWheelZoom: true });
     if (!m) return;
-    m.setView([30, 5], 2);
+    if (innerWidth < 700) m.setView([46.5, 3], 5); else m.setView([30, 5], 2);
     const layers = {};
     Object.keys(FAM).forEach((k) => (layers[k] = L.layerGroup()));
     ROCHES.forEach((r) => r.lieux.forEach((l) => {
-      L.circleMarker([l[2], l[3]], { radius: 6, color: '#fff', weight: 1.5, fillColor: FAM[r.famille].hex, fillOpacity: 0.95 })
-        .bindPopup(`<a href="#/roche/${r.id}">${esc(r.nom)}</a><br>${esc(l[0])}<br><span style="color:#888">${esc(l[1])}</span>`)
+      L.circleMarker([l[2], l[3]], { pane: 'points', radius: 8, color: '#fff', weight: 1.5, fillColor: FAM[r.famille].hex, fillOpacity: 0.95 })
+        .bindPopup(() => `<a href="#/roche/${r.id}">${swatch(r)}${esc(r.nom)}</a><br>${esc(l[0])}, ${esc(l[1])}`, { minWidth: 170 })
         .addTo(layers[r.famille]);
     }));
     Object.keys(layers).forEach((k) => on.has(k) && layers[k].addTo(m));
@@ -1256,9 +1285,9 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   /* ---------- Glossaire ---------- */
   function viewGlossaire() {
     app.innerHTML = `
-      <h1>Glossaire</h1>
-      <div class="card filters"><input type="search" id="gq" placeholder="Rechercher un terme…" aria-label="Rechercher un terme"></div>
-      <div class="card pad"><dl class="gloss" id="gl"></dl></div>`;
+      <div class="page-tete"><h1>Glossaire</h1></div>
+      <div class="filters"><input type="search" id="gq" placeholder="Rechercher un terme" aria-label="Rechercher un terme"></div>
+      <dl class="gloss" id="gl"></dl>`;
     const draw = () => {
       const w = norm($('#gq').value);
       $('#gl').innerHTML = window.GLOSSAIRE.filter((g) => !w || norm(g.join(' ')).includes(w)).map((g) => `<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`).join('') || '<p class="muted">Aucun terme.</p>';
@@ -1284,13 +1313,17 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
     const changedPage = path !== currentRoute;
     currentRoute = path;
     clearMaps();
+    $$('.modal').forEach((m) => m.remove());
+    if (paillasse) { paillasse.destroy(); paillasse = null; }
     const [seg, arg] = path.split('/');
-    const titles = { '': '', catalogue: 'Catalogue', identifier: 'Identifier', tests: 'Tests', mineraux: 'Minéraux', classification: 'Classification', carte: 'Carte', glossaire: 'Glossaire' };
+    const titles = { '': '', mystere: 'Roche mystère', savoir: 'Savoir', catalogue: 'Les roches', identifier: 'Identifier', tests: 'Tests', mineraux: 'Minéraux', classification: 'Classification', carte: 'Carte', glossaire: 'Glossaire' };
     switch (seg) {
       case '': viewHome(); break;
       case 'catalogue': viewCatalogue(q); break;
       case 'roche': viewRoche(arg); break;
       case 'identifier': viewIdentifier(q); break;
+      case 'mystere': viewMystere(); break;
+      case 'savoir': viewSavoir(); break;
       case 'tests': viewTests(); break;
       case 'mineraux': viewMineraux(); break;
       case 'classification': viewClassification(); break;
@@ -1299,23 +1332,18 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
       default: view404();
     }
     const t = seg === 'roche' && BY_ID[arg] ? BY_ID[arg].nom : titles[seg];
-    document.title = (t ? t + ' — ' : '') + 'Guide des roches';
-    $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.r === seg || (seg === 'roche' && a.dataset.r === 'catalogue')));
-    $('#nav').classList.remove('open');
-    $('#menuBtn').setAttribute('aria-expanded', 'false');
-    Photos.apply(app);
+    document.title = t ? t + ' | Lithos' : 'Lithos, le guide des roches';
+    const actif = { roche: 'catalogue' }[seg] || seg, savoir = ['tests', 'mineraux', 'classification', 'glossaire'].includes(seg);
+    $$('#nav a, #tabbar a').forEach((a) => { const on = a.dataset.r === actif || (a.dataset.r === 'savoir' && savoir); a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (changedPage) window.scrollTo(0, 0);
   }
 
   window.addEventListener('hashchange', render);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $$('.modal').forEach((m) => m.remove()); });
 
   /* =========================================================
    * Interface globale
    * ========================================================= */
-  $('#menuBtn').addEventListener('click', () => {
-    const o = $('#nav').classList.toggle('open');
-    $('#menuBtn').setAttribute('aria-expanded', o);
-  });
   $('#themeBtn').addEventListener('click', () => {
     const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', t);
@@ -1347,7 +1375,7 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
   let installEvt = null;
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ib = $('#installBtn');
-  if (!standalone()) ib.hidden = false;
+  if (!standalone() && !window.LITHOS_APERCU) ib.hidden = false;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; ib.hidden = false; });
   function installHelp() {
     const ua = navigator.userAgent;
@@ -1358,16 +1386,16 @@ Donne 1 à 3 candidats triés par confiance décroissante (confiance en %, la so
     if (ios) steps = ['Ouvrez cette page dans <strong>Safari</strong> (pas dans une autre appli).', 'Touchez le bouton <strong>Partager</strong> (carré avec une flèche vers le haut).', 'Choisissez <strong>Sur l’écran d’accueil</strong>, puis <strong>Ajouter</strong>.'];
     else if (samsung) steps = ['Touchez le menu <strong>≡</strong> en bas à droite.', 'Choisissez <strong>Ajouter page à</strong> → <strong>Écran d’accueil</strong>.'];
     else steps = [
-      'Si la page est ouverte dans une autre appli (barre avec une croix ✕ en haut), touchez <strong>⋮</strong> puis <strong>Ouvrir dans Chrome</strong>.',
+      'Si la page est ouverte dans une autre appli (barre avec une croix en haut), touchez <strong>⋮</strong> puis <strong>Ouvrir dans Chrome</strong>.',
       'Dans Chrome, touchez <strong>⋮</strong> en haut à droite.',
       'Choisissez <strong>Installer l’application</strong> (ou <strong>Ajouter à l’écran d’accueil</strong>).'];
     const d = document.createElement('div');
     d.className = 'modal';
     d.innerHTML = `<div class="card pad modal-box" role="dialog" aria-modal="true" aria-labelledby="mT">
-      <h2 id="mT">Installer le guide</h2>
+      <h2 id="mT">Installer Lithos</h2>
       ${inApp && !ios ? '<p class="small muted">Vous êtes dans le navigateur d’une autre application : l’installation n’y est pas possible.</p>' : ''}
       <ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
-      <p class="small muted">L’icône « Roches » apparaîtra sur l’écran d’accueil ; le guide fonctionnera aussi hors ligne.</p>
+      <p class="small muted">L’icône « Lithos » apparaîtra sur l’écran d’accueil ; le guide fonctionnera aussi hors ligne.</p>
       <button class="btn primary" id="mClose">J’ai compris</button></div>`;
     document.body.appendChild(d);
     const close = () => d.remove();
