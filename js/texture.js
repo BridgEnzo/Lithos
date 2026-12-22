@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only — © 2026 BridgEnzo */
 /*
  * Générateur d'illustrations SVG de textures de roches.
  * Chaque roche possède un objet `tex` :
